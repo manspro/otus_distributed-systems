@@ -1,0 +1,324 @@
+{
+	"info": {
+		"name": "OTUS Saga Pattern - Distributed Transactions",
+		"description": "Тесты для проверки распределенных транзакций на основе паттерна Saga",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://arch.homework",
+			"type": "string"
+		}
+	],
+	"item": [
+		{
+			"name": "1. Успешное создание заказа",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 201\", function () {",
+							"    pm.response.to.have.status(201);",
+							"});",
+							"",
+							"pm.test(\"Order created successfully\", function () {",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.status).to.eql(\"completed\");",
+							"    pm.expect(jsonData.orderId).to.exist;",
+							"    pm.expect(jsonData.paymentId).to.exist;",
+							"    pm.expect(jsonData.warehouseReservationId).to.exist;",
+							"    pm.expect(jsonData.deliveryReservationId).to.exist;",
+							"    ",
+							"    // Сохраняем orderId для следующих тестов",
+							"    pm.environment.set(\"successOrderId\", jsonData.orderId);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"itemId\": \"item-1\",\n  \"quantity\": 2,\n  \"amount\": 1000,\n  \"timeSlot\": \"2024-01-01T10:00\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/order",
+					"host": ["{{baseUrl}}"],
+					"path": ["order"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "2. Получить созданный заказ",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 200\", function () {",
+							"    pm.response.to.have.status(200);",
+							"});",
+							"",
+							"pm.test(\"Order details are correct\", function () {",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.status).to.eql(\"completed\");",
+							"    pm.expect(jsonData.itemId).to.eql(\"item-1\");",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/order/{{successOrderId}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["order", "{{successOrderId}}"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "3. Ошибка - недостаточно средств (откат Saga)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 400\", function () {",
+							"    pm.response.to.have.status(400);",
+							"});",
+							"",
+							"pm.test(\"Order failed with correct error\", function () {",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.message).to.eql(\"Order creation failed\");",
+							"    pm.expect(jsonData.error).to.include(\"Insufficient funds\");",
+							"    pm.expect(jsonData.orderId).to.exist;",
+							"    ",
+							"    pm.environment.set(\"failedOrderId\", jsonData.orderId);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"itemId\": \"item-1\",\n  \"quantity\": 1,\n  \"amount\": 15000,\n  \"timeSlot\": \"2024-01-01T14:00\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/order",
+					"host": ["{{baseUrl}}"],
+					"path": ["order"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "4. Ошибка - товара нет на складе (откат Saga)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 400\", function () {",
+							"    pm.response.to.have.status(400);",
+							"});",
+							"",
+							"pm.test(\"Order failed with correct error\", function () {",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.message).to.eql(\"Order creation failed\");",
+							"    pm.expect(jsonData.error).to.include(\"out of stock\");",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"itemId\": \"item-3\",\n  \"quantity\": 1,\n  \"amount\": 500,\n  \"timeSlot\": \"2024-01-01T14:00\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/order",
+					"host": ["{{baseUrl}}"],
+					"path": ["order"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "5. Ошибка - слот доставки недоступен (откат Saga)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 400\", function () {",
+							"    pm.response.to.have.status(400);",
+							"});",
+							"",
+							"pm.test(\"Order failed with correct error\", function () {",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.message).to.eql(\"Order creation failed\");",
+							"    pm.expect(jsonData.error).to.include(\"not available\");",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"itemId\": \"item-1\",\n  \"quantity\": 1,\n  \"amount\": 500,\n  \"timeSlot\": \"2024-01-01T20:00\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/order",
+					"host": ["{{baseUrl}}"],
+					"path": ["order"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "6. Получить все заказы",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 200\", function () {",
+							"    pm.response.to.have.status(200);",
+							"});",
+							"",
+							"pm.test(\"Returns array of orders\", function () {",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData).to.be.an('array');",
+							"    pm.expect(jsonData.length).to.be.greaterThan(0);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/order",
+					"host": ["{{baseUrl}}"],
+					"path": ["order"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "7. Получить доступные слоты доставки",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 200\", function () {",
+							"    pm.response.to.have.status(200);",
+							"});",
+							"",
+							"pm.test(\"Returns available slots\", function () {",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData).to.be.an('array');",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/delivery/slots",
+					"host": ["{{baseUrl}}"],
+					"path": ["delivery", "slots"]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "8. Второй успешный заказ (проверка идемпотентности)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 201\", function () {",
+							"    pm.response.to.have.status(201);",
+							"});",
+							"",
+							"pm.test(\"Second order created successfully\", function () {",
+							"    var jsonData = pm.response.json();",
+							"    pm.expect(jsonData.status).to.eql(\"completed\");",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"itemId\": \"item-2\",\n  \"quantity\": 1,\n  \"amount\": 750,\n  \"timeSlot\": \"2024-01-01T18:00\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/order",
+					"host": ["{{baseUrl}}"],
+					"path": ["order"]
+				}
+			},
+			"response": []
+		}
+	]
+}

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: saga-app
+  namespace: otus-saga
+spec:
+  selector:
+    app: saga-app
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 3000
+  type: ClusterIP
